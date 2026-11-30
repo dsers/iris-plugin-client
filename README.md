@@ -82,6 +82,10 @@ npm install @baojiliu/iris-plugin-client
 
 `package.json` 的 `peerDependencies` 写上 `react` 和 `react-dom` 的范围。`irisPlugin()` 会把这份范围写进入口的 `peers`。版本对不对，要等插件被打开时由宿主检查。
 
+## 和宿主共用 UI（`@baojiliu/iris-plugin-ui`）
+
+插件可 `import { Button } from "@baojiliu/iris-plugin-ui/button"`。`irisPlugin()` 同样会改写成宿主注入的 shadcn 组件。薄包只提供类型与占位；真正实现只在 Iris 宿主。
+
 ## 调用示例
 
 把一行放进宿主左栏，标题随置顶切换：

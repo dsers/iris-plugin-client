@@ -1,4 +1,4 @@
-export type SharedField = "react" | "reactDOM" | "jsxRuntime"
+export type SharedField = "react" | "reactDOM" | "jsxRuntime" | "uiButton"
 
 const identifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/
 
