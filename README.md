@@ -43,7 +43,7 @@ npm install @baojiliu/iris-plugin-client
 
 `ctx.slots` 用来把插件的界面放到宿主上。现在有两个位置：
 
-- 左栏一行。标题由 `label()` 在每次绘制时给出，图标按宿主给的尺寸来画。
+- 左栏一行。标题由 `label()` 在每次绘制时给出。图标可用 `meta.icon`（Lucide React 导出名，如 `"Smile"`）由宿主绘制，也可在 `register` 时传入自定义 `render`（优先于 `icon`）；都没有时宿主用默认占位。
 - 主区。打开这一行时，宿主用插件提供的面板，并告诉它当前是否置顶。
 
 位置还没准备好时，登记会等到它出现再执行。同一行再次登记会换掉上一次放上去的内容。登记时返回的函数可以把这次放上去的界面撤掉。
@@ -121,9 +121,9 @@ export function apply(ctx: Context) {
         locale: NS,
         // 左栏每次绘制都会调用。置顶后换标题，就在这里读当前是否置顶。
         label: () => t(ctx.sidebar.pinned("showcase") ? "pinned" : "panel"),
+        // Lucide 导出名；也可用 register 的第二个参数自定义 render（优先于 icon）。
+        icon: "Smile",
       },
-      // 图标。这里不画图标，所以返回 null。需要图标时按宿主给的 size 来画。
-      () => null,
     ),
   )
 }

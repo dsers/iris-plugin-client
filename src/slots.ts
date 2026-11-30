@@ -44,6 +44,13 @@ export interface Slots {
   inject(name: MainSlotMeta["name"] | SidebarSlotMeta["name"], register: () => Dispose): Dispose
   /** 登记主区。`render` 的返回值由宿主当作 React 节点渲染。 */
   register(meta: MainSlotMeta, render: (props: MainPanelProps) => unknown): Dispose
-  /** 登记左栏图标。`render` 收到宿主规定的图标尺寸。 */
-  register(meta: SidebarSlotMeta, render: (props: SidebarIconProps) => unknown): Dispose
+  /**
+   * 登记左栏一行。
+   * 图标优先用可选的 `render`；否则宿主按 `meta.icon`（Lucide 导出名）渲染；
+   * 都没有时用宿主默认占位。`render` 收到宿主规定的图标尺寸。
+   */
+  register(
+    meta: SidebarSlotMeta,
+    render?: (props: SidebarIconProps) => unknown,
+  ): Dispose
 }

@@ -27,6 +27,11 @@ export interface SidebarSlotMeta {
    * 返回空白时，宿主改用插件目录里的标题。
    */
   label: () => string
+  /**
+   * Lucide React 组件导出名（PascalCase），如 `"Smile"`、`"Puzzle"`。
+   * 宿主按名渲染；若同时传了 `register` 的 `render`，以 `render` 为准。
+   */
+  icon?: string
 }
 
 /**
