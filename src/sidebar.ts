@@ -28,8 +28,8 @@ export interface SidebarSlotMeta {
    */
   label: () => string
   /**
-   * Lucide React 组件导出名（PascalCase），如 `"Smile"`、`"Puzzle"`。
-   * 宿主按名渲染；若同时传了 `register` 的 `render`，以 `render` 为准。
+   * Lucide React 组件导出名（PascalCase），如 `"Smile"`、`"ArrowLeft"`。
+   * 宿主按名按需加载并渲染（任意 Lucide 图标均可）；若同时传了 `register` 的 `render`，以 `render` 为准。
    */
   icon?: string
 }
