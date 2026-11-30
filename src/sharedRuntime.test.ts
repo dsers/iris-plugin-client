@@ -41,14 +41,15 @@ test("irisUiComponentKey strips the package prefix", () => {
   assert.equal(irisUiComponentKey("@baojiliu/iris-plugin-ui/button"), "button")
 })
 
-test("sharedUiModuleSource reads runtime.ui by component key", () => {
+test("sharedUiModuleSource awaits runtime.loadUi by component key", () => {
   const source = sharedUiModuleSource("button", ["Button", "buttonVariants", "default"])
-  assert.match(source, /runtime\.ui\["button"\]/)
+  assert.match(source, /await runtime\.loadUi\("button"\)/)
   assert.match(source, /export const Button = api\.Button/)
   assert.match(source, /export const buttonVariants = api\.buttonVariants/)
-  assert.match(source, /iris plugin ui module missing/)
-  assert.doesNotMatch(source, /uiButton/)
+  assert.match(source, /iris plugin shared ui runtime missing/)
+  assert.doesNotMatch(source, /runtime\.ui\[/)
 })
+
 
 test("exportNamesFromSource collects function and braced exports", () => {
   const source = [

@@ -57,7 +57,10 @@ export function sharedModuleSource(field: SharedField, exportNames: readonly str
   ].join("\n")
 }
 
-/** Host injects `runtime.ui[componentKey]` (e.g. ui.button from components/ui/button.tsx). */
+/**
+ * Host provides `runtime.loadUi(name)` (lazy). Plugin modules use top-level await
+ * so only imported `@baojiliu/iris-plugin-ui/<name>` chunks are fetched.
+ */
 export function sharedUiModuleSource(
   componentKey: string,
   exportNames: readonly string[],
@@ -69,18 +72,16 @@ export function sharedUiModuleSource(
   const keyLiteral = JSON.stringify(componentKey)
   return [
     "const runtime = globalThis.__IRIS_PLUGIN_SHARED__",
-    "if (!runtime || runtime.ui == null) {",
+    "if (!runtime || typeof runtime.loadUi !== \"function\") {",
     '  throw new Error("iris plugin shared ui runtime missing")',
     "}",
-    `const api = runtime.ui[${keyLiteral}]`,
-    "if (api == null) {",
-    `  throw new Error("iris plugin ui module missing: " + ${keyLiteral})`,
-    "}",
+    `const api = await runtime.loadUi(${keyLiteral})`,
     named,
     "export default api",
     "",
   ].join("\n")
 }
+
 
 export function peersExportSource(peerDependencies: unknown): string | null {
   if (peerDependencies == null) return null

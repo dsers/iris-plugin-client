@@ -44,6 +44,14 @@ export function irisPlugin(options: IrisPluginOptions = {}) {
   return {
     name: "iris-shared-runtime",
     enforce: "pre" as const,
+    /** UI remaps use top-level await (`loadUi`); need es2022+. */
+    config() {
+      return {
+        build: {
+          target: "es2022",
+        },
+      }
+    },
     configResolved(config: {
       root: string
       build: { rollupOptions: { input?: unknown } }
@@ -59,6 +67,7 @@ export function irisPlugin(options: IrisPluginOptions = {}) {
       }
       peersSource = peersExportSource(pkg.peerDependencies)
     },
+
     resolveId(id: string) {
       if (Object.prototype.hasOwnProperty.call(sharedFields, id)) return prefix + id
       if (isIrisUiSpecifier(id)) return prefix + id

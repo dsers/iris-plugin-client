@@ -163,13 +163,14 @@ test("irisPlugin remaps iris-plugin-ui via uiRoot export names", async () => {
 
     const bundle = await readJsBundle(outDir)
     assert.match(bundle, /__IRIS_PLUGIN_SHARED__/)
-    assert.match(bundle, /runtime\.ui\["button"\]/)
+    assert.match(bundle, /loadUi\("button"\)/)
     assert.match(bundle, /Button = api\.Button/)
     assert.doesNotMatch(bundle, /uiButton/)
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }
 })
+
 
 
 async function readJsBundle(dir: string): Promise<string> {

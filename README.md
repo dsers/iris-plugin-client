@@ -84,7 +84,8 @@ npm install @baojiliu/iris-plugin-client
 
 ## 和宿主共用 UI（`@baojiliu/iris-plugin-ui`）
 
-插件可 `import { Button } from "@baojiliu/iris-plugin-ui/button"`（任意 `components/ui/<name>` 同理）。构建时传 `irisPlugin({ uiRoot: ".../components/ui" })`，按文件名通配改写成宿主 `__IRIS_PLUGIN_SHARED__.ui[name]`。薄包只提供类型与占位；真正实现只在 Iris 宿主。
+插件可 `import { Button } from "@baojiliu/iris-plugin-ui/button"`（任意 `components/ui/<name>` 同理）。构建时传 `irisPlugin({ uiRoot: ".../components/ui" })`，按文件名通配改写成 `await loadUi(name)`：宿主只下载插件实际 import 的那些 UI chunk。薄包只提供类型与占位；真正实现只在 Iris 宿主。
+
 
 
 ## 调用示例
