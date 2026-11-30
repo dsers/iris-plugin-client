@@ -10,6 +10,7 @@ Iris 前端插件与宿主共用的约定。插件用它把界面放进宿主、
   - [放进宿主界面](#放进宿主界面)
   - [知道自己有没有被置顶](#知道自己有没有被置顶)
   - [按宿主语言显示文案](#按宿主语言显示文案)
+  - [插件内子路径](#插件内子路径)
   - [打开时做事，卸下时清理](#打开时做事卸下时清理)
 - [和宿主共用 React](#和宿主共用-react)
 - [调用示例](#调用示例)
@@ -28,7 +29,7 @@ npm install @baojiliu/iris-plugin-client
 
 | 导出 | 作用 |
 | --- | --- |
-| `inject` | 声明要用哪些宿主能力，只能是 `slots`、`sidebar`、`locale` |
+| `inject` | 声明要用哪些宿主能力，只能是 `slots`、`sidebar`、`locale`、`router` |
 | `apply(ctx)` | 启动时宿主调用一次。界面和文案都在这里登记 |
 | `peers` | 声明能配合的 `react`、`react-dom` 版本 |
 
@@ -59,6 +60,16 @@ npm install @baojiliu/iris-plugin-client
 
 `ctx.locale.bind` 得到 `t`。界面上显示哪一种语言由宿主决定，插件不能自己切换。主区面板拿到的 `t` 已经按这个插件的文案准备好了。
 
+### 插件内子路径
+
+`ctx.router` 读写当前插件在宿主 URL 下的子路径（`pathname` 以 `/` 开头，根为 `/`）。在 `inject` 里加上 `router` 后，宿主会把浏览器地址里的 `/plugins/:id/...` 同步到这里。
+
+- `ctx.router.pathname`：当前子路径。
+- `ctx.router.navigate(to, { replace?: boolean })`：跳转到插件内另一段路径；`replace` 为真时替换历史记录。
+- `ctx.router.listen(handler)`：子路径变化时回调，返回取消函数。
+
+未在 `inject` 里声明 `router` 时，宿主可提供 no-op（`pathname` 为 `/`，`navigate` 无效）。
+
 ### 打开时做事，卸下时清理
 
 `ctx.effect(setup)` 在 `apply` 里立刻执行。`setup` 如果返回一个函数，宿主会在插件卸下时调用它。
@@ -83,7 +94,7 @@ import type { Context } from "@baojiliu/iris-plugin-client"
 const NS = "showcase"
 
 // 告诉宿主：这个插件会放界面、读置顶、注册文案。
-// 名字只能是 slots、sidebar、locale。宿主确认这些能力就绪后才调用 apply。
+// 名字只能是 slots、sidebar、locale、router。宿主确认这些能力就绪后才调用 apply。
 export const inject = ["slots", "sidebar", "locale"] as const
 
 // 插件启动。成功时宿主只调用一次。

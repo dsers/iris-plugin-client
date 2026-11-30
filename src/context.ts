@@ -1,5 +1,6 @@
 import type { Dispose } from "./dispose.ts"
 import type { Locale } from "./locale.ts"
+import type { Router } from "./router.ts"
 import type { Sidebar, SidebarPinEvent } from "./sidebar.ts"
 import type { Slots } from "./slots.ts"
 
@@ -14,6 +15,11 @@ export interface Context {
   sidebar: Sidebar
   /** 注册并读取本插件的文案。 */
   locale: Locale
+  /**
+   * 插件内子路径路由。
+   * `inject` 含 `router` 时由宿主绑定当前插件路径；未请求时宿主可挂 no-op，pathname 为 `/`。
+   */
+  router: Router
   /**
    * 订阅宿主事件。
    * 目前只有 `"sidebar/pin"`：某行置顶状态变化时调用。
