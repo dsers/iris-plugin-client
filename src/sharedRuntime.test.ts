@@ -3,8 +3,12 @@ import test from "node:test"
 
 import {
   appendPeersExport,
+  exportNamesFromSource,
+  irisUiComponentKey,
+  isIrisUiSpecifier,
   peersExportSource,
   sharedModuleSource,
+  sharedUiModuleSource,
   sourceExportsPeers,
 } from "./sharedRuntime.ts"
 
@@ -24,6 +28,37 @@ test("react-dom virtual module does not export useState", () => {
   assert.match(source, /export const createPortal = api\.createPortal/)
   assert.doesNotMatch(source, /useState/)
 })
+
+test("isIrisUiSpecifier accepts one-segment ui paths", () => {
+  assert.equal(isIrisUiSpecifier("@baojiliu/iris-plugin-ui/button"), true)
+  assert.equal(isIrisUiSpecifier("@baojiliu/iris-plugin-ui/card"), true)
+  assert.equal(isIrisUiSpecifier("@baojiliu/iris-plugin-ui"), false)
+  assert.equal(isIrisUiSpecifier("@baojiliu/iris-plugin-ui/button/extra"), false)
+  assert.equal(isIrisUiSpecifier("react"), false)
+})
+
+test("irisUiComponentKey strips the package prefix", () => {
+  assert.equal(irisUiComponentKey("@baojiliu/iris-plugin-ui/button"), "button")
+})
+
+test("sharedUiModuleSource reads runtime.ui by component key", () => {
+  const source = sharedUiModuleSource("button", ["Button", "buttonVariants", "default"])
+  assert.match(source, /runtime\.ui\["button"\]/)
+  assert.match(source, /export const Button = api\.Button/)
+  assert.match(source, /export const buttonVariants = api\.buttonVariants/)
+  assert.match(source, /iris plugin ui module missing/)
+  assert.doesNotMatch(source, /uiButton/)
+})
+
+test("exportNamesFromSource collects function and braced exports", () => {
+  const source = [
+    "function Button() {}",
+    "const buttonVariants = () => {}",
+    "export { Button, buttonVariants }",
+  ].join("\n")
+  assert.deepEqual(exportNamesFromSource(source).sort(), ["Button", "buttonVariants"])
+})
+
 
 test("peers export keeps only string ranges", () => {
   const source = peersExportSource({

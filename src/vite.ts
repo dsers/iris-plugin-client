@@ -4,8 +4,12 @@ import { pathToFileURL } from "node:url"
 
 import {
   appendPeersExport,
+  exportNamesFromSource,
+  irisUiComponentKey,
+  isIrisUiSpecifier,
   peersExportSource,
   sharedModuleSource,
+  sharedUiModuleSource,
   sourceExportsPeers,
   type SharedField,
 } from "./sharedRuntime.ts"
@@ -14,10 +18,17 @@ const sharedFields = {
   react: "react",
   "react-dom": "reactDOM",
   "react/jsx-runtime": "jsxRuntime",
-  "@baojiliu/iris-plugin-ui/button": "uiButton",
 } as const satisfies Record<string, SharedField>
 
 const prefix = "\0iris-shared:"
+
+export type IrisPluginOptions = {
+  /**
+   * Host `components/ui` directory. When set, export names for
+   * `@baojiliu/iris-plugin-ui/<name>` are read from `<uiRoot>/<name>.tsx`.
+   */
+  uiRoot?: string
+}
 
 type ResolveFn = (
   source: string,
@@ -25,9 +36,10 @@ type ResolveFn = (
   options?: { skipSelf?: boolean },
 ) => Promise<{ id: string } | null>
 
-export function irisPlugin() {
+export function irisPlugin(options: IrisPluginOptions = {}) {
   let entryFile = ""
   let peersSource: string | null = null
+  const uiRoot = options.uiRoot ? path.resolve(options.uiRoot) : null
 
   return {
     name: "iris-shared-runtime",
@@ -49,11 +61,30 @@ export function irisPlugin() {
     },
     resolveId(id: string) {
       if (Object.prototype.hasOwnProperty.call(sharedFields, id)) return prefix + id
+      if (isIrisUiSpecifier(id)) return prefix + id
       return null
     },
     async load(this: { resolve: ResolveFn }, id: string) {
       if (!id.startsWith(prefix)) return null
       const specifier = id.slice(prefix.length)
+
+      if (isIrisUiSpecifier(specifier)) {
+        const key = irisUiComponentKey(specifier)
+        const names = resolveUiExportNames(key, uiRoot, async () => {
+          const resolved = await this.resolve(specifier, entryFile, { skipSelf: true })
+          if (!resolved) {
+            throw new Error(`iris plugin cannot resolve shared module ${specifier}`)
+          }
+          const nested = (
+            resolved as { meta?: { commonjs?: { resolved?: { id?: string } } } }
+          ).meta?.commonjs?.resolved?.id
+          const fileId = (nested ?? resolved.id).replace(/^\0/, "").split("?")[0]
+          const mod = (await import(pathToFileURL(fileId).href)) as Record<string, unknown>
+          return Object.keys(mod)
+        })
+        return sharedUiModuleSource(key, await names)
+      }
+
       const field = sharedFields[specifier as keyof typeof sharedFields]
       if (!field) return null
       const resolved = await this.resolve(specifier, entryFile, { skipSelf: true })
@@ -78,4 +109,22 @@ export function irisPlugin() {
       return appendPeersExport(code, peersSource)
     },
   }
+}
+
+async function resolveUiExportNames(
+  key: string,
+  uiRoot: string | null,
+  fallbackKeys: () => Promise<string[]>,
+): Promise<string[]> {
+  if (uiRoot) {
+    const candidates = [`${key}.tsx`, `${key}.ts`, `${key}.jsx`, `${key}.js`]
+    for (const file of candidates) {
+      const full = path.join(uiRoot, file)
+      if (!fs.existsSync(full)) continue
+      const source = fs.readFileSync(full, "utf8")
+      const names = exportNamesFromSource(source)
+      if (names.length > 0) return names
+    }
+  }
+  return fallbackKeys()
 }

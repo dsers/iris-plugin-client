@@ -84,7 +84,8 @@ npm install @baojiliu/iris-plugin-client
 
 ## 和宿主共用 UI（`@baojiliu/iris-plugin-ui`）
 
-插件可 `import { Button } from "@baojiliu/iris-plugin-ui/button"`。`irisPlugin()` 同样会改写成宿主注入的 shadcn 组件。薄包只提供类型与占位；真正实现只在 Iris 宿主。
+插件可 `import { Button } from "@baojiliu/iris-plugin-ui/button"`（任意 `components/ui/<name>` 同理）。构建时传 `irisPlugin({ uiRoot: ".../components/ui" })`，按文件名通配改写成宿主 `__IRIS_PLUGIN_SHARED__.ui[name]`。薄包只提供类型与占位；真正实现只在 Iris 宿主。
+
 
 ## 调用示例
 
@@ -145,6 +146,8 @@ export default defineConfig({
   // react() 负责编译 JSX。
   // irisPlugin() 把 react、react-dom、react/jsx-runtime 换成宿主正在跑的那一份，
   // 并按 package.json 的 peerDependencies 生成入口上的 peers。
-  plugins: [react(), irisPlugin()],
+  // uiRoot 指向宿主 components/ui，通配 @baojiliu/iris-plugin-ui/<name>。
+  plugins: [react(), irisPlugin({ uiRoot: "../web/src/components/ui" })],
 })
+
 ```
