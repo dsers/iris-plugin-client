@@ -1,3 +1,4 @@
+import type { Chat } from "./chat.ts"
 import type { Dispose } from "./dispose.ts"
 import type { Locale } from "./locale.ts"
 import type { Router } from "./router.ts"
@@ -20,6 +21,11 @@ export interface Context {
    * `inject` 含 `router` 时由宿主绑定当前插件路径；未请求时宿主可挂 no-op，pathname 为 `/`。
    */
   router: Router
+  /**
+   * 插件内 AI 对话连接。
+   * `inject` 含 `chat` 时由宿主绑定当前插件；未请求时宿主可挂 no-op。
+   */
+  chat: Chat
   /**
    * 订阅宿主事件。
    * 目前只有 `"sidebar/pin"`：某行置顶状态变化时调用。
