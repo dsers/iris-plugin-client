@@ -1,6 +1,6 @@
 {
   "name": "@baojiliu/iris-plugin-client",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Iris 前端插件与宿主共用的契约，以及插件构建时使用的 Vite 插件。",
   "type": "module",
   "license": "UNLICENSED",
@@ -25,7 +25,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "prepublishOnly": "npm run build",
-    "test": "node --test src/sharedRuntime.test.ts src/serviceName.test.ts src/vite.test.ts"
+    "test": "node --test src/chat.test.ts src/sharedRuntime.test.ts src/serviceName.test.ts src/vite.test.ts"
   },
   "publishConfig": {
     "access": "public"
