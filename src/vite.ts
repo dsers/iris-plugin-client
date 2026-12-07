@@ -197,6 +197,11 @@ async function copyTree(
 ): Promise<void> {
   const canonical = await fs.promises.realpath(srcDir)
   assertInside(realRoot, canonical)
+  // A symlink onto outDir would otherwise write new directories into the tree being read.
+  const realDest = await realDestination(outDir, destDir)
+  if (isSameOrInside(canonical, realDest)) {
+    throw new Error(`irisPlugin refused to copy ${destDir}`)
+  }
   const canonicalStat = await fs.promises.stat(canonical, { bigint: true })
   const dirId = `${canonicalStat.dev}:${canonicalStat.ino}`
   if (stack.has(dirId)) {
@@ -242,16 +247,21 @@ async function copyTree(
 
 // mkdir and copyFile follow a symlink already sitting on the destination path.
 async function assertDestInside(outDir: string, dest: string): Promise<void> {
-  assertInside(outDir, dest)
-  const resolvedOut = path.resolve(outDir)
-  const resolvedDest = path.resolve(dest)
-  const rel = path.relative(resolvedOut, resolvedDest)
+  const realDest = await realDestination(outDir, dest)
+  assertInside(await fs.promises.realpath(path.resolve(outDir)), realDest)
+}
+
+async function realDestination(base: string, target: string): Promise<string> {
+  assertInside(base, target)
+  const resolvedBase = path.resolve(base)
+  const resolvedTarget = path.resolve(target)
+  const rel = path.relative(resolvedBase, resolvedTarget)
   const parts = rel === "" ? [] : rel.split(path.sep)
 
-  let cursor = resolvedOut
-  const outStat = await fs.promises.lstat(cursor)
-  if (outStat.isSymbolicLink()) {
-    throw new Error(`irisPlugin refused to copy ${dest}`)
+  let cursor = resolvedBase
+  const baseStat = await fs.promises.lstat(cursor)
+  if (baseStat.isSymbolicLink()) {
+    throw new Error(`irisPlugin refused to copy ${target}`)
   }
 
   let deepest = cursor
@@ -260,17 +270,21 @@ async function assertDestInside(outDir: string, dest: string): Promise<void> {
     const st = await statIfExists(cursor)
     if (!st) break
     if (st.isSymbolicLink()) {
-      throw new Error(`irisPlugin refused to copy ${dest}`)
+      throw new Error(`irisPlugin refused to copy ${target}`)
     }
     if (!st.isDirectory()) break
     deepest = cursor
   }
 
-  const realOut = await fs.promises.realpath(resolvedOut)
   const realDeepest = await fs.promises.realpath(deepest)
-  const rest = path.relative(deepest, resolvedDest)
-  const realDest = rest === "" ? realDeepest : path.resolve(realDeepest, rest)
-  assertInside(realOut, realDest)
+  const rest = path.relative(deepest, resolvedTarget)
+  return rest === "" ? realDeepest : path.resolve(realDeepest, rest)
+}
+
+function isSameOrInside(parent: string, target: string): boolean {
+  const rel = path.relative(path.resolve(parent), path.resolve(target))
+  if (rel === "") return true
+  return rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
 }
 
 function assertInside(base: string, target: string): void {

@@ -343,6 +343,60 @@ test("irisPlugin build fails when a skill directory symlink cycles inside the pl
   }
 })
 
+test("irisPlugin build fails when a skill symlink points at the output directory", { timeout: 10_000 }, async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-out-loop-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-out-loop",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.mkdir(path.join(root, "skills", "ping"), { recursive: true })
+  await fs.writeFile(path.join(root, "skills", "ping", "SKILL.md"), "---\nname: ping\ndescription: ping\n---\nok\n")
+  await fs.symlink(path.join("..", "..", "dist"), path.join(root, "skills", "ping", "loop"))
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  const real = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-out-loop-real-"))
+  const linkParent = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-out-loop-link-"))
+  const linked = path.join(linkParent, "app")
+  await fs.symlink(real, linked)
+  const linkedEntry = path.join(linked, "entry.tsx")
+  const linkedOut = path.join(linked, "dist")
+  await fs.writeFile(
+    path.join(linked, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-out-loop-link",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(linkedEntry, "export function Widget() { return <p>ok</p> }\n")
+  await fs.mkdir(path.join(linked, "skills", "ping"), { recursive: true })
+  await fs.writeFile(path.join(linked, "skills", "ping", "SKILL.md"), "---\nname: ping\ndescription: ping\n---\nok\n")
+  await fs.symlink(path.join("..", "..", "dist"), path.join(linked, "skills", "ping", "loop"))
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(linked, "node_modules"))
+
+  try {
+    await assert.rejects(
+      build(layoutBuild(root, entryFile, outDir)),
+      /irisPlugin refused to copy/,
+    )
+    await assert.rejects(
+      build(layoutBuild(linked, linkedEntry, linkedOut)),
+      /irisPlugin refused to copy/,
+    )
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+    await fs.rm(linkParent, { recursive: true, force: true })
+    await fs.rm(real, { recursive: true, force: true })
+  }
+})
+
 test("irisPlugin build fails when dist/skills is a symlink", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-dest-link-"))
   const entryFile = path.join(root, "entry.tsx")
