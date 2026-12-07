@@ -1,9 +1,13 @@
 import assert from "node:assert/strict"
+import { execFile } from "node:child_process"
 import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import test from "node:test"
+import { promisify } from "node:util"
 import { fileURLToPath } from "node:url"
+
+const execFileAsync = promisify(execFile)
 
 import react from "@vitejs/plugin-react"
 import { build } from "vite"
@@ -369,6 +373,122 @@ test("irisPlugin build fails when dist/skills is a symlink", async () => {
     assert.equal((await fs.lstat(path.join(outDir, "skills"))).isSymbolicLink(), true)
     assert.deepEqual(await fs.readdir(outside), ["marker.txt"])
     assert.equal(await fs.readFile(path.join(outside, "marker.txt"), "utf8"), "keep\n")
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
+test("irisPlugin build copies skills when the project root is a symlink", async () => {
+  const real = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-real-"))
+  const linkParent = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-root-link-"))
+  const root = path.join(linkParent, "app")
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  const skill = "---\nname: ping\ndescription: ping\n---\n通过符号链接根复制。\n"
+  await fs.symlink(real, root)
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-root-link",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.mkdir(path.join(root, "skills", "ping"), { recursive: true })
+  await fs.writeFile(path.join(root, "skills", "ping", "SKILL.md"), skill)
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await build(layoutBuild(root, entryFile, outDir))
+    assert.equal(await fs.readFile(path.join(outDir, "skills", "ping", "SKILL.md"), "utf8"), skill)
+    assert.equal(await fs.realpath(root), await fs.realpath(real))
+  } finally {
+    await fs.rm(linkParent, { recursive: true, force: true })
+    await fs.rm(real, { recursive: true, force: true })
+  }
+})
+
+test("irisPlugin build copies a sibling directory linked from a skill", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-sibling-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  const shared = "shared-once\n"
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-sibling",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.mkdir(path.join(root, "skills", "shared"), { recursive: true })
+  await fs.mkdir(path.join(root, "skills", "ping"), { recursive: true })
+  await fs.writeFile(path.join(root, "skills", "shared", "marker.txt"), shared)
+  await fs.writeFile(path.join(root, "skills", "ping", "SKILL.md"), "---\nname: ping\ndescription: ping\n---\nok\n")
+  await fs.symlink(path.join("..", "shared"), path.join(root, "skills", "ping", "extra"))
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await build(layoutBuild(root, entryFile, outDir))
+    assert.equal(await fs.readFile(path.join(outDir, "skills", "shared", "marker.txt"), "utf8"), shared)
+    assert.equal(await fs.readFile(path.join(outDir, "skills", "ping", "extra", "marker.txt"), "utf8"), shared)
+    assert.deepEqual(await fs.readdir(path.join(outDir, "skills", "ping", "extra")), ["marker.txt"])
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
+test("irisPlugin build copies a file whose name starts with two dots", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-dots-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  const keep = "keep\n"
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-dots",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.mkdir(path.join(root, "skills", "ping"), { recursive: true })
+  await fs.writeFile(path.join(root, "skills", "ping", "..keep.txt"), keep)
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await build(layoutBuild(root, entryFile, outDir))
+    assert.equal(await fs.readFile(path.join(outDir, "skills", "ping", "..keep.txt"), "utf8"), keep)
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
+test("irisPlugin build fails when skills contains a fifo", { timeout: 10_000 }, async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-fifo-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-fifo",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.mkdir(path.join(root, "skills", "ping"), { recursive: true })
+  await fs.writeFile(path.join(root, "skills", "ping", "SKILL.md"), "---\nname: ping\ndescription: ping\n---\nok\n")
+  await execFileAsync("mkfifo", [path.join(root, "skills", "ping", "pipe")])
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await assert.rejects(
+      build(layoutBuild(root, entryFile, outDir)),
+      /irisPlugin refused to copy/,
+    )
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }

@@ -155,6 +155,7 @@ async function resolveUiExportNames(
 }
 
 async function copyPluginAssets(pluginRoot: string, outDir: string): Promise<void> {
+  const realRoot = await fs.promises.realpath(pluginRoot)
   const skillsSrc = path.join(pluginRoot, "skills")
   const mcpSrc = path.join(pluginRoot, "mcp.json")
   const skillsStat = await statIfExists(skillsSrc)
@@ -167,11 +168,12 @@ async function copyPluginAssets(pluginRoot: string, outDir: string): Promise<voi
     throw new Error("irisPlugin expected mcp.json to be a file")
   }
   if (skillsStat) {
-    await copyTree(skillsSrc, path.join(outDir, "skills"), pluginRoot, outDir, new Set())
+    await copyTree(skillsSrc, path.join(outDir, "skills"), realRoot, outDir, new Set())
   }
   if (mcpStat) {
+    const realMcp = await fs.promises.realpath(mcpSrc)
+    assertInside(realRoot, realMcp)
     const dest = path.join(outDir, "mcp.json")
-    assertInside(pluginRoot, mcpSrc)
     await assertDestInside(outDir, dest)
     await fs.promises.copyFile(mcpSrc, dest)
   }
@@ -189,50 +191,52 @@ async function statIfExists(target: string): Promise<fs.Stats | null> {
 async function copyTree(
   srcDir: string,
   destDir: string,
-  pluginRoot: string,
+  realRoot: string,
   outDir: string,
-  visited: Set<string>,
+  stack: Set<string>,
 ): Promise<void> {
-  assertInside(pluginRoot, srcDir)
   const canonical = await fs.promises.realpath(srcDir)
-  assertInside(pluginRoot, canonical)
+  assertInside(realRoot, canonical)
   const canonicalStat = await fs.promises.stat(canonical, { bigint: true })
   const dirId = `${canonicalStat.dev}:${canonicalStat.ino}`
-  if (visited.has(dirId)) {
+  if (stack.has(dirId)) {
     throw new Error(`irisPlugin refused to copy ${srcDir}`)
   }
-  visited.add(dirId)
-
-  await assertDestInside(outDir, destDir)
-  await fs.promises.mkdir(destDir, { recursive: true })
-  const entries = await fs.promises.readdir(canonical, { withFileTypes: true })
-  for (const entry of entries) {
-    const src = path.join(canonical, entry.name)
-    const dest = path.join(destDir, entry.name)
-    assertInside(pluginRoot, src)
-    await assertDestInside(outDir, dest)
-    if (entry.isSymbolicLink()) {
-      const real = await fs.promises.realpath(src)
-      assertInside(pluginRoot, real)
-      const realStat = await fs.promises.stat(real)
-      if (realStat.isDirectory()) {
-        await copyTree(real, dest, pluginRoot, outDir, visited)
+  stack.add(dirId)
+  try {
+    await assertDestInside(outDir, destDir)
+    await fs.promises.mkdir(destDir, { recursive: true })
+    const entries = await fs.promises.readdir(canonical, { withFileTypes: true })
+    for (const entry of entries) {
+      const src = path.join(canonical, entry.name)
+      const dest = path.join(destDir, entry.name)
+      assertInside(realRoot, src)
+      await assertDestInside(outDir, dest)
+      if (entry.isSymbolicLink()) {
+        const real = await fs.promises.realpath(src)
+        assertInside(realRoot, real)
+        const realStat = await fs.promises.stat(real)
+        if (realStat.isDirectory()) {
+          await copyTree(real, dest, realRoot, outDir, stack)
+          continue
+        }
+        if (!realStat.isFile()) {
+          throw new Error(`irisPlugin refused to copy ${src}`)
+        }
+        await fs.promises.copyFile(real, dest)
         continue
       }
-      if (!realStat.isFile()) {
+      if (entry.isDirectory()) {
+        await copyTree(src, dest, realRoot, outDir, stack)
+        continue
+      }
+      if (!entry.isFile()) {
         throw new Error(`irisPlugin refused to copy ${src}`)
       }
-      await fs.promises.copyFile(real, dest)
-      continue
+      await fs.promises.copyFile(src, dest)
     }
-    if (entry.isDirectory()) {
-      await copyTree(src, dest, pluginRoot, outDir, visited)
-      continue
-    }
-    if (!entry.isFile()) {
-      throw new Error(`irisPlugin refused to copy ${src}`)
-    }
-    await fs.promises.copyFile(src, dest)
+  } finally {
+    stack.delete(dirId)
   }
 }
 
