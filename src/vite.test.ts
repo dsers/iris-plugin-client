@@ -178,6 +178,7 @@ test("irisPlugin writes the bundle under js and copies skills and mcp.json", asy
   const outDir = path.join(root, "dist")
   const skill = "---\nname: ping\ndescription: ping\n---\n只回复 ok。\n"
   const marker = "ok\n"
+  const blob = Buffer.alloc(5000, 1)
   const mcp = "{\n  \"mcpServers\": {\n    \"bi\": {\n      \"transport\": \"http\",\n      \"url\": \"https://admin.dsers.dev/mcp/bi\"\n    }\n  }\n}\n"
 
   await fs.writeFile(
@@ -192,7 +193,7 @@ test("irisPlugin writes the bundle under js and copies skills and mcp.json", asy
   await fs.writeFile(path.join(root, "skills", "ping", "SKILL.md"), skill)
   await fs.writeFile(path.join(root, "skills", "ping", "references", "marker.txt"), marker)
   await fs.writeFile(path.join(root, "mcp.json"), mcp)
-  await fs.writeFile(path.join(root, "blob.bin"), Buffer.alloc(5000, 1))
+  await fs.writeFile(path.join(root, "blob.bin"), blob)
   await fs.writeFile(pageFile, "export function Page() { return <p>page</p> }\n")
   await fs.writeFile(
     entryFile,
@@ -216,7 +217,7 @@ test("irisPlugin writes the bundle under js and copies skills and mcp.json", asy
     assert.equal(await fs.readFile(path.join(outDir, "skills", "ping", "SKILL.md"), "utf8"), skill)
     assert.equal(await fs.readFile(path.join(outDir, "skills", "ping", "references", "marker.txt"), "utf8"), marker)
     assert.equal(await fs.readFile(path.join(outDir, "mcp.json"), "utf8"), mcp)
-    await fs.access(path.join(outDir, "js", "blob.bin"))
+    assert.deepEqual(await fs.readFile(path.join(outDir, "js", "blob.bin")), blob)
     await assert.rejects(fs.access(path.join(outDir, "index.js")))
     await assert.rejects(fs.access(path.join(outDir, "blob.bin")))
     const top = await fs.readdir(outDir)
@@ -267,10 +268,16 @@ test("irisPlugin build fails when skills is a file or mcp.json is a directory", 
   await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
 
   try {
-    await assert.rejects(build(layoutBuild(root, entryFile, outDir)))
+    await assert.rejects(
+      build(layoutBuild(root, entryFile, outDir)),
+      /irisPlugin expected skills to be a directory/,
+    )
     await fs.rm(path.join(root, "skills"))
     await fs.mkdir(path.join(root, "mcp.json"))
-    await assert.rejects(build(layoutBuild(root, entryFile, outDir)))
+    await assert.rejects(
+      build(layoutBuild(root, entryFile, outDir)),
+      /irisPlugin expected mcp.json to be a file/,
+    )
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }
@@ -295,7 +302,73 @@ test("irisPlugin build fails when a skill symlink leaves the plugin root", async
   await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
 
   try {
-    await assert.rejects(build(layoutBuild(root, entryFile, outDir)))
+    await assert.rejects(
+      build(layoutBuild(root, entryFile, outDir)),
+      /irisPlugin refused to copy/,
+    )
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
+test("irisPlugin build fails when a skill directory symlink cycles inside the plugin root", { timeout: 10_000 }, async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-cycle-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-cycle",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.mkdir(path.join(root, "skills", "ping"), { recursive: true })
+  await fs.writeFile(path.join(root, "skills", "ping", "SKILL.md"), "---\nname: ping\ndescription: ping\n---\nok\n")
+  await fs.symlink(".", path.join(root, "skills", "ping", "self"))
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await assert.rejects(
+      build(layoutBuild(root, entryFile, outDir)),
+      /irisPlugin refused to copy/,
+    )
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
+test("irisPlugin build fails when dist/skills is a symlink", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-dest-link-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  const outside = path.join(root, "outside")
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-dest-link",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.mkdir(path.join(root, "skills", "ping"), { recursive: true })
+  await fs.writeFile(path.join(root, "skills", "ping", "SKILL.md"), "---\nname: ping\ndescription: ping\n---\nok\n")
+  await fs.mkdir(outside)
+  await fs.writeFile(path.join(outside, "marker.txt"), "keep\n")
+  await fs.mkdir(outDir)
+  await fs.symlink(outside, path.join(outDir, "skills"))
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  const config = layoutBuild(root, entryFile, outDir)
+  config.build.emptyOutDir = false
+
+  try {
+    await assert.rejects(build(config), /irisPlugin refused to copy/)
+    assert.equal((await fs.lstat(path.join(outDir, "skills"))).isSymbolicLink(), true)
+    assert.deepEqual(await fs.readdir(outside), ["marker.txt"])
+    assert.equal(await fs.readFile(path.join(outside, "marker.txt"), "utf8"), "keep\n")
   } finally {
     await fs.rm(root, { recursive: true, force: true })
   }

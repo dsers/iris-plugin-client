@@ -167,12 +167,12 @@ async function copyPluginAssets(pluginRoot: string, outDir: string): Promise<voi
     throw new Error("irisPlugin expected mcp.json to be a file")
   }
   if (skillsStat) {
-    await copyTree(skillsSrc, path.join(outDir, "skills"), pluginRoot, outDir)
+    await copyTree(skillsSrc, path.join(outDir, "skills"), pluginRoot, outDir, new Set())
   }
   if (mcpStat) {
     const dest = path.join(outDir, "mcp.json")
     assertInside(pluginRoot, mcpSrc)
-    assertInside(outDir, dest)
+    await assertDestInside(outDir, dest)
     await fs.promises.copyFile(mcpSrc, dest)
   }
 }
@@ -186,29 +186,47 @@ async function statIfExists(target: string): Promise<fs.Stats | null> {
   }
 }
 
-async function copyTree(srcDir: string, destDir: string, pluginRoot: string, outDir: string): Promise<void> {
+async function copyTree(
+  srcDir: string,
+  destDir: string,
+  pluginRoot: string,
+  outDir: string,
+  visited: Set<string>,
+): Promise<void> {
   assertInside(pluginRoot, srcDir)
-  assertInside(outDir, destDir)
+  const canonical = await fs.promises.realpath(srcDir)
+  assertInside(pluginRoot, canonical)
+  const canonicalStat = await fs.promises.stat(canonical, { bigint: true })
+  const dirId = `${canonicalStat.dev}:${canonicalStat.ino}`
+  if (visited.has(dirId)) {
+    throw new Error(`irisPlugin refused to copy ${srcDir}`)
+  }
+  visited.add(dirId)
+
+  await assertDestInside(outDir, destDir)
   await fs.promises.mkdir(destDir, { recursive: true })
-  const entries = await fs.promises.readdir(srcDir, { withFileTypes: true })
+  const entries = await fs.promises.readdir(canonical, { withFileTypes: true })
   for (const entry of entries) {
-    const src = path.join(srcDir, entry.name)
+    const src = path.join(canonical, entry.name)
     const dest = path.join(destDir, entry.name)
     assertInside(pluginRoot, src)
-    assertInside(outDir, dest)
+    await assertDestInside(outDir, dest)
     if (entry.isSymbolicLink()) {
       const real = await fs.promises.realpath(src)
       assertInside(pluginRoot, real)
-      const realStat = await fs.promises.stat(src)
+      const realStat = await fs.promises.stat(real)
       if (realStat.isDirectory()) {
-        await copyTree(real, dest, pluginRoot, outDir)
+        await copyTree(real, dest, pluginRoot, outDir, visited)
         continue
+      }
+      if (!realStat.isFile()) {
+        throw new Error(`irisPlugin refused to copy ${src}`)
       }
       await fs.promises.copyFile(real, dest)
       continue
     }
     if (entry.isDirectory()) {
-      await copyTree(src, dest, pluginRoot, outDir)
+      await copyTree(src, dest, pluginRoot, outDir, visited)
       continue
     }
     if (!entry.isFile()) {
@@ -218,9 +236,42 @@ async function copyTree(srcDir: string, destDir: string, pluginRoot: string, out
   }
 }
 
+// mkdir and copyFile follow a symlink already sitting on the destination path.
+async function assertDestInside(outDir: string, dest: string): Promise<void> {
+  assertInside(outDir, dest)
+  const resolvedOut = path.resolve(outDir)
+  const resolvedDest = path.resolve(dest)
+  const rel = path.relative(resolvedOut, resolvedDest)
+  const parts = rel === "" ? [] : rel.split(path.sep)
+
+  let cursor = resolvedOut
+  const outStat = await fs.promises.lstat(cursor)
+  if (outStat.isSymbolicLink()) {
+    throw new Error(`irisPlugin refused to copy ${dest}`)
+  }
+
+  let deepest = cursor
+  for (const part of parts) {
+    cursor = path.join(cursor, part)
+    const st = await statIfExists(cursor)
+    if (!st) break
+    if (st.isSymbolicLink()) {
+      throw new Error(`irisPlugin refused to copy ${dest}`)
+    }
+    if (!st.isDirectory()) break
+    deepest = cursor
+  }
+
+  const realOut = await fs.promises.realpath(resolvedOut)
+  const realDeepest = await fs.promises.realpath(deepest)
+  const rest = path.relative(deepest, resolvedDest)
+  const realDest = rest === "" ? realDeepest : path.resolve(realDeepest, rest)
+  assertInside(realOut, realDest)
+}
+
 function assertInside(base: string, target: string): void {
   const rel = path.relative(path.resolve(base), path.resolve(target))
-  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
+  if (rel === "" || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
     throw new Error(`irisPlugin refused to copy ${target}`)
   }
 }
