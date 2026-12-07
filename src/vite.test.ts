@@ -171,7 +171,155 @@ test("irisPlugin remaps iris-plugin-ui via uiRoot export names", async () => {
   }
 })
 
+test("irisPlugin writes the bundle under js and copies skills and mcp.json", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-layout-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const pageFile = path.join(root, "page.tsx")
+  const outDir = path.join(root, "dist")
+  const skill = "---\nname: ping\ndescription: ping\n---\n只回复 ok。\n"
+  const marker = "ok\n"
+  const mcp = "{\n  \"mcpServers\": {\n    \"bi\": {\n      \"transport\": \"http\",\n      \"url\": \"https://admin.dsers.dev/mcp/bi\"\n    }\n  }\n}\n"
 
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-layout",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.mkdir(path.join(root, "skills", "ping", "references"), { recursive: true })
+  await fs.writeFile(path.join(root, "skills", "ping", "SKILL.md"), skill)
+  await fs.writeFile(path.join(root, "skills", "ping", "references", "marker.txt"), marker)
+  await fs.writeFile(path.join(root, "mcp.json"), mcp)
+  await fs.writeFile(path.join(root, "blob.bin"), Buffer.alloc(5000, 1))
+  await fs.writeFile(pageFile, "export function Page() { return <p>page</p> }\n")
+  await fs.writeFile(
+    entryFile,
+    [
+      'import blobUrl from "./blob.bin?url"',
+      "",
+      "export function Widget() {",
+      "  const load = () => import(\"./page\")",
+      "  return <button type=\"button\" onClick={() => void load()}>{blobUrl}</button>",
+      "}",
+      "",
+    ].join("\n"),
+  )
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await build(layoutBuild(root, entryFile, outDir))
+    assert.equal(await fs.readFile(path.join(outDir, "js", "index.js"), "utf8") !== "", true)
+    const chunks = (await fs.readdir(path.join(outDir, "js"))).filter((name) => name.startsWith("chunk-") && name.endsWith(".js"))
+    assert.equal(chunks.length > 0, true)
+    assert.equal(await fs.readFile(path.join(outDir, "skills", "ping", "SKILL.md"), "utf8"), skill)
+    assert.equal(await fs.readFile(path.join(outDir, "skills", "ping", "references", "marker.txt"), "utf8"), marker)
+    assert.equal(await fs.readFile(path.join(outDir, "mcp.json"), "utf8"), mcp)
+    await fs.access(path.join(outDir, "js", "blob.bin"))
+    await assert.rejects(fs.access(path.join(outDir, "index.js")))
+    await assert.rejects(fs.access(path.join(outDir, "blob.bin")))
+    const top = await fs.readdir(outDir)
+    assert.deepEqual(top.sort(), ["js", "mcp.json", "skills"])
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
+test("irisPlugin build succeeds when skills and mcp.json are absent", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-empty-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-empty",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await build(layoutBuild(root, entryFile, outDir))
+    await fs.access(path.join(outDir, "js", "index.js"))
+    assert.deepEqual(await fs.readdir(outDir), ["js"])
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
+test("irisPlugin build fails when skills is a file or mcp.json is a directory", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-bad-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-bad",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.writeFile(path.join(root, "skills"), "nope\n")
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await assert.rejects(build(layoutBuild(root, entryFile, outDir)))
+    await fs.rm(path.join(root, "skills"))
+    await fs.mkdir(path.join(root, "mcp.json"))
+    await assert.rejects(build(layoutBuild(root, entryFile, outDir)))
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
+test("irisPlugin build fails when a skill symlink leaves the plugin root", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-link-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-link",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.mkdir(path.join(root, "skills", "ping"), { recursive: true })
+  await fs.writeFile(path.join(root, "skills", "ping", "SKILL.md"), "---\nname: ping\ndescription: ping\n---\nok\n")
+  await fs.symlink("/etc/hostname", path.join(root, "skills", "ping", "leak"))
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await assert.rejects(build(layoutBuild(root, entryFile, outDir)))
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
+function layoutBuild(root: string, entryFile: string, outDir: string) {
+  return {
+    root,
+    logLevel: "silent" as const,
+    plugins: [react(), irisPlugin()],
+    build: {
+      target: "es2022" as const,
+      outDir,
+      emptyOutDir: true,
+      minify: false,
+      modulePreload: false,
+      rollupOptions: {
+        input: entryFile,
+        preserveEntrySignatures: "exports-only" as const,
+        output: { format: "es" as const },
+      },
+    },
+  }
+}
 
 async function readJsBundle(dir: string): Promise<string> {
   const files: string[] = []

@@ -39,6 +39,7 @@ type ResolveFn = (
 export function irisPlugin(options: IrisPluginOptions = {}) {
   let entryFile = ""
   let peersSource: string | null = null
+  let pluginRoot = ""
   const uiRoot = options.uiRoot ? path.resolve(options.uiRoot) : null
 
   return {
@@ -49,6 +50,13 @@ export function irisPlugin(options: IrisPluginOptions = {}) {
       return {
         build: {
           target: "es2022",
+          rollupOptions: {
+            output: {
+              entryFileNames: "js/index.js",
+              chunkFileNames: "js/chunk-[name].js",
+              assetFileNames: "js/[name][extname]",
+            },
+          },
         },
       }
     },
@@ -56,6 +64,7 @@ export function irisPlugin(options: IrisPluginOptions = {}) {
       root: string
       build: { rollupOptions: { input?: unknown } }
     }) {
+      pluginRoot = config.root
       const input = config.build.rollupOptions.input
       if (typeof input !== "string") {
         throw new Error("irisPlugin requires rollupOptions.input to be a string")
@@ -117,6 +126,13 @@ export function irisPlugin(options: IrisPluginOptions = {}) {
       if (!peersSource) return null
       return appendPeersExport(code, peersSource)
     },
+    async writeBundle(options: { dir?: string }) {
+      const outDir = options.dir
+      if (!outDir) {
+        throw new Error("irisPlugin requires an output directory")
+      }
+      await copyPluginAssets(pluginRoot, outDir)
+    },
   }
 }
 
@@ -136,4 +152,75 @@ async function resolveUiExportNames(
     }
   }
   return fallbackKeys()
+}
+
+async function copyPluginAssets(pluginRoot: string, outDir: string): Promise<void> {
+  const skillsSrc = path.join(pluginRoot, "skills")
+  const mcpSrc = path.join(pluginRoot, "mcp.json")
+  const skillsStat = await statIfExists(skillsSrc)
+  const mcpStat = await statIfExists(mcpSrc)
+
+  if (skillsStat && !skillsStat.isDirectory()) {
+    throw new Error("irisPlugin expected skills to be a directory")
+  }
+  if (mcpStat && !mcpStat.isFile()) {
+    throw new Error("irisPlugin expected mcp.json to be a file")
+  }
+  if (skillsStat) {
+    await copyTree(skillsSrc, path.join(outDir, "skills"), pluginRoot, outDir)
+  }
+  if (mcpStat) {
+    const dest = path.join(outDir, "mcp.json")
+    assertInside(pluginRoot, mcpSrc)
+    assertInside(outDir, dest)
+    await fs.promises.copyFile(mcpSrc, dest)
+  }
+}
+
+async function statIfExists(target: string): Promise<fs.Stats | null> {
+  try {
+    return await fs.promises.lstat(target)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null
+    throw err
+  }
+}
+
+async function copyTree(srcDir: string, destDir: string, pluginRoot: string, outDir: string): Promise<void> {
+  assertInside(pluginRoot, srcDir)
+  assertInside(outDir, destDir)
+  await fs.promises.mkdir(destDir, { recursive: true })
+  const entries = await fs.promises.readdir(srcDir, { withFileTypes: true })
+  for (const entry of entries) {
+    const src = path.join(srcDir, entry.name)
+    const dest = path.join(destDir, entry.name)
+    assertInside(pluginRoot, src)
+    assertInside(outDir, dest)
+    if (entry.isSymbolicLink()) {
+      const real = await fs.promises.realpath(src)
+      assertInside(pluginRoot, real)
+      const realStat = await fs.promises.stat(src)
+      if (realStat.isDirectory()) {
+        await copyTree(real, dest, pluginRoot, outDir)
+        continue
+      }
+      await fs.promises.copyFile(real, dest)
+      continue
+    }
+    if (entry.isDirectory()) {
+      await copyTree(src, dest, pluginRoot, outDir)
+      continue
+    }
+    if (!entry.isFile()) {
+      throw new Error(`irisPlugin refused to copy ${src}`)
+    }
+    await fs.promises.copyFile(src, dest)
+  }
+}
+
+function assertInside(base: string, target: string): void {
+  const rel = path.relative(path.resolve(base), path.resolve(target))
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new Error(`irisPlugin refused to copy ${target}`)
+  }
 }
