@@ -287,6 +287,103 @@ test("irisPlugin build fails when skills is a file or mcp.json is a directory", 
   }
 })
 
+const onePixelPng = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+)
+
+test("irisPlugin copies public to dist/assets", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-public-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  const skill = "---\nname: ping\ndescription: ping\n---\n只回复 ok。\n"
+  const mcp = "{\"mcpServers\":{}}\n"
+  const note = "{\"ok\":true}\n"
+
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-public",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.mkdir(path.join(root, "skills", "ping"), { recursive: true })
+  await fs.writeFile(path.join(root, "skills", "ping", "SKILL.md"), skill)
+  await fs.writeFile(path.join(root, "mcp.json"), mcp)
+  await fs.mkdir(path.join(root, "public", "icons"), { recursive: true })
+  await fs.writeFile(path.join(root, "public", "icons", "default.png"), onePixelPng)
+  await fs.writeFile(path.join(root, "public", "note.json"), note)
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await build({ ...layoutBuild(root, entryFile, outDir), publicDir: "public" })
+    assert.deepEqual(await fs.readFile(path.join(outDir, "assets", "icons", "default.png")), onePixelPng)
+    assert.equal(await fs.readFile(path.join(outDir, "assets", "note.json"), "utf8"), note)
+    assert.equal(await fs.readFile(path.join(outDir, "skills", "ping", "SKILL.md"), "utf8"), skill)
+    assert.equal(await fs.readFile(path.join(outDir, "mcp.json"), "utf8"), mcp)
+    await assert.rejects(fs.access(path.join(outDir, "public")))
+    await assert.rejects(fs.access(path.join(outDir, "icons", "default.png")))
+    await assert.rejects(fs.access(path.join(outDir, "note.json")))
+    const top = await fs.readdir(outDir)
+    assert.deepEqual(top.sort(), ["assets", "js", "mcp.json", "skills"])
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
+test("irisPlugin build copies an empty public directory to assets", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-public-empty-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-public-empty",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.mkdir(path.join(root, "public"))
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await build(layoutBuild(root, entryFile, outDir))
+    assert.deepEqual(await fs.readdir(path.join(outDir, "assets")), [])
+    assert.deepEqual((await fs.readdir(outDir)).sort(), ["assets", "js"])
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
+test("irisPlugin build fails when public is a file", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-public-file-"))
+  const entryFile = path.join(root, "entry.tsx")
+  const outDir = path.join(root, "dist")
+  await fs.writeFile(
+    path.join(root, "package.json"),
+    JSON.stringify({
+      name: "iris-plugin-public-file",
+      type: "module",
+      peerDependencies: { react: "^19.0.0", "react-dom": "^19.0.0" },
+    }),
+  )
+  await fs.writeFile(entryFile, "export function Widget() { return <p>ok</p> }\n")
+  await fs.writeFile(path.join(root, "public"), "nope\n")
+  await fs.symlink(path.join(packageRoot, "node_modules"), path.join(root, "node_modules"))
+
+  try {
+    await assert.rejects(
+      build(layoutBuild(root, entryFile, outDir)),
+      /irisPlugin expected public to be a directory/,
+    )
+  } finally {
+    await fs.rm(root, { recursive: true, force: true })
+  }
+})
+
 test("irisPlugin build fails when a skill symlink leaves the plugin root", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "iris-vite-link-"))
   const entryFile = path.join(root, "entry.tsx")

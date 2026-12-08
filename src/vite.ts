@@ -48,6 +48,7 @@ export function irisPlugin(options: IrisPluginOptions = {}) {
     /** UI remaps use top-level await (`loadUi`); need es2022+. */
     config() {
       return {
+        publicDir: false,
         build: {
           target: "es2022",
           rollupOptions: {
@@ -158,14 +159,19 @@ async function copyPluginAssets(pluginRoot: string, outDir: string): Promise<voi
   const realRoot = await fs.promises.realpath(pluginRoot)
   const skillsSrc = path.join(pluginRoot, "skills")
   const mcpSrc = path.join(pluginRoot, "mcp.json")
+  const publicSrc = path.join(pluginRoot, "public")
   const skillsStat = await statIfExists(skillsSrc)
   const mcpStat = await statIfExists(mcpSrc)
+  const publicStat = await statIfExists(publicSrc)
 
   if (skillsStat && !skillsStat.isDirectory()) {
     throw new Error("irisPlugin expected skills to be a directory")
   }
   if (mcpStat && !mcpStat.isFile()) {
     throw new Error("irisPlugin expected mcp.json to be a file")
+  }
+  if (publicStat && !publicStat.isDirectory()) {
+    throw new Error("irisPlugin expected public to be a directory")
   }
   if (skillsStat) {
     await copyTree(skillsSrc, path.join(outDir, "skills"), realRoot, outDir, new Set())
@@ -176,6 +182,9 @@ async function copyPluginAssets(pluginRoot: string, outDir: string): Promise<voi
     const dest = path.join(outDir, "mcp.json")
     await assertDestInside(outDir, dest)
     await fs.promises.copyFile(mcpSrc, dest)
+  }
+  if (publicStat) {
+    await copyTree(publicSrc, path.join(outDir, "assets"), realRoot, outDir, new Set())
   }
 }
 
