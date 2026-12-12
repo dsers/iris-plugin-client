@@ -10,6 +10,11 @@ import type { Slots } from "./slots.ts"
  * 插件只通过这个对象使用槽位、置顶和文案，不直接依赖宿主内部模块。
  */
 export interface Context {
+  /**
+   * 当前插件在 Iris 里的 id。
+   * 宿主写入插件行的 id，不是 zip 里 plugin.json 的 id。
+   */
+  pluginId: string
   /** 把界面贡献登记到左栏或主区。 */
   slots: Slots
   /** 读取左栏置顶。不能在这里修改置顶。 */
