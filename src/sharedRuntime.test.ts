@@ -21,6 +21,14 @@ test("react virtual module reads the react field and exports its own names", () 
   assert.match(source, /iris plugin shared runtime missing/)
 })
 
+test("assistant-ui virtual module reads the assistantUI field", () => {
+  const source = sharedModuleSource("assistantUI", ["useAui", "default", "__esModule"])
+  assert.match(source, /runtime\.assistantUI/)
+  assert.match(source, /export const useAui = api\.useAui/)
+  assert.match(source, /export default api/)
+  assert.doesNotMatch(source, /__esModule/)
+})
+
 test("react-dom virtual module does not export useState", () => {
   const source = sharedModuleSource("reactDOM", ["version", "createPortal"])
   assert.match(source, /runtime\.reactDOM/)

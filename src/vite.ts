@@ -18,6 +18,7 @@ const sharedFields = {
   react: "react",
   "react-dom": "reactDOM",
   "react/jsx-runtime": "jsxRuntime",
+  "@assistant-ui/react": "assistantUI",
 } as const satisfies Record<string, SharedField>
 
 const prefix = "\0iris-shared:"

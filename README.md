@@ -145,7 +145,7 @@ import { defineConfig } from "vite"
 
 export default defineConfig({
   // react() 负责编译 JSX。
-  // irisPlugin() 把 react、react-dom、react/jsx-runtime 换成宿主正在跑的那一份，
+  // irisPlugin() 把 react、react-dom、react/jsx-runtime、@assistant-ui/react 换成宿主正在跑的那一份，
   // 并按 package.json 的 peerDependencies 生成入口上的 peers。
   // uiRoot 指向宿主 components/ui，通配 @baojiliu/iris-plugin-ui/<name>。
   plugins: [react(), irisPlugin({ uiRoot: "../web/src/components/ui" })],

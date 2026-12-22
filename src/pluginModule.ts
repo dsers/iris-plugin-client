@@ -22,6 +22,7 @@ export interface PluginModule {
    * 键必须正好是 `react` 和 `react-dom`。
    * 少一项、多一项、范围罩不住宿主正在跑的版本，或入口没有这个字段，宿主都不调用 `apply`。
    * `react/jsx-runtime` 跟着 `react`，不要单独写进来。
+   * `@assistant-ui/react` 由宿主共享，不要写进 peers。
    */
   peers?: Record<string, string>
 }

@@ -16,12 +16,16 @@ import { irisPlugin } from "./vite.ts"
 
 const packageRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
-test("irisPlugin resolves the three shared specifiers", () => {
+test("irisPlugin resolves the shared specifiers", () => {
   const plugin = irisPlugin()
   assert.equal(plugin.name, "iris-shared-runtime")
   assert.equal(plugin.resolveId("react"), "\0iris-shared:react")
   assert.equal(plugin.resolveId("react-dom"), "\0iris-shared:react-dom")
   assert.equal(plugin.resolveId("react/jsx-runtime"), "\0iris-shared:react/jsx-runtime")
+  assert.equal(
+    plugin.resolveId("@assistant-ui/react"),
+    "\0iris-shared:@assistant-ui/react",
+  )
   assert.equal(plugin.resolveId("@baojiliu/iris-plugin-ui/button"), "\0iris-shared:@baojiliu/iris-plugin-ui/button")
   assert.equal(plugin.resolveId("@baojiliu/iris-plugin-ui/card"), "\0iris-shared:@baojiliu/iris-plugin-ui/card")
   assert.equal(plugin.resolveId("camelcase"), null)
