@@ -9,6 +9,9 @@ export type ChatConnection = {
 
 export type ChatConnectionOptions = { threadId?: string }
 
+export type ChatOpenOptions = { draft?: string }
+
 export type Chat = {
-  connection(options?: ChatConnectionOptions): ChatConnection
+  open(options?: ChatOpenOptions): void
+  close(): void
 }

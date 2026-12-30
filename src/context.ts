@@ -27,8 +27,9 @@ export interface Context {
    */
   router: Router
   /**
-   * 插件内 AI 对话连接。
-   * `inject` 含 `chat` 时由宿主绑定当前插件；未请求时宿主可挂 no-op。
+   * 插件主区聊天窗。
+   * `inject` 含 `chat` 时，宿主叠头像和窗；`open` / `close` 接到该插件的控制器。
+   * 未声明 `chat` 时宿主挂空操作。
    */
   chat: Chat
   /**
